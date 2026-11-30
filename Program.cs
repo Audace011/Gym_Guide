@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using GymGuide.Data;
+using GymGuide.Middleware;
 using GymGuide.Services;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
@@ -12,7 +14,7 @@ var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
 var defaultConn = builder.Configuration.GetConnectionString("DefaultConnection");
 
 string connectionString;
-bool usePostgres = !string.IsNullOrEmpty(databaseUrl) || 
+bool usePostgres = !string.IsNullOrEmpty(databaseUrl) ||
                    (defaultConn != null && (defaultConn.StartsWith("postgres", StringComparison.OrdinalIgnoreCase) || defaultConn.Contains("Host=")));
 bool isSqlite = false;
 
@@ -38,34 +40,28 @@ if (usePostgres)
 }
 else
 {
-    // Fallback: use appsettings (SQLite for local dev)
     connectionString = defaultConn ?? "Data Source=GymGuide.db";
     isSqlite = builder.Configuration.GetValue<bool?>("UseSqlite") ?? true;
 }
 
 if (usePostgres)
 {
-    builder.Services.AddDbContext<AuthDbContext>(options =>
-        options.UseNpgsql(connectionString));
-    builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        options.UseNpgsql(connectionString));
+    builder.Services.AddDbContext<AuthDbContext>(options => options.UseNpgsql(connectionString));
+    builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseNpgsql(connectionString));
 }
 else if (isSqlite)
 {
-    builder.Services.AddDbContext<AuthDbContext>(options =>
-        options.UseSqlite(connectionString));
-    builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        options.UseSqlite(connectionString));
+    builder.Services.AddDbContext<AuthDbContext>(options => options.UseSqlite(connectionString));
+    builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlite(connectionString));
 }
 else
 {
-    builder.Services.AddDbContext<AuthDbContext>(options =>
-        options.UseSqlServer(connectionString));
-    builder.Services.AddDbContext<ApplicationDbContext>(options =>
-        options.UseSqlServer(connectionString));
+    builder.Services.AddDbContext<AuthDbContext>(options => options.UseSqlServer(connectionString));
+    builder.Services.AddDbContext<ApplicationDbContext>(options => options.UseSqlServer(connectionString));
 }
 
-builder.Services.AddDefaultIdentity<IdentityUser>(options =>
+// ── Identity & Cookie Security ───────────────────────────────────────────────
+builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
 {
     options.SignIn.RequireConfirmedAccount = false;
     options.Password.RequireDigit = false;
@@ -73,17 +69,44 @@ builder.Services.AddDefaultIdentity<IdentityUser>(options =>
     options.Password.RequireUppercase = false;
     options.Password.RequiredLength = 6;
 })
-.AddRoles<IdentityRole>()
-.AddEntityFrameworkStores<AuthDbContext>();
-
-builder.Services.AddControllersWithViews();
+.AddEntityFrameworkStores<AuthDbContext>()
+.AddDefaultTokenProviders();
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
-    options.LoginPath = "/Account/Login";
-    options.AccessDeniedPath = "/Account/AccessDenied";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = ctx =>
+    {
+        ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = ctx =>
+    {
+        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
 });
 
+// ── Web API, Caching & Performance ───────────────────────────────────────────
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
+    });
+
+builder.Services.AddMemoryCache();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
+builder.Services.AddResponseCaching();
+builder.Services.AddDataProtection();
+
+// ── Application Business Services ────────────────────────────────────────────
 builder.Services.AddScoped<BmiService>();
 builder.Services.AddScoped<IBmiService, BmiService>();
 builder.Services.AddScoped<IRecommendationService, RecommendationService>();
@@ -91,18 +114,9 @@ builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddScoped<WorkoutService>();
 builder.Services.AddScoped<ITrainerAssignmentService, TrainerAssignmentService>();
 
-builder.Services.AddRazorPages();
-
-// Ensure Antiforgery works smoothly behind reverse proxy
-builder.Services.AddAntiforgery(options =>
-{
-    options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-});
-
 var app = builder.Build();
 
-// Trust Render's reverse proxy headers (required for HTTPS and Antiforgery detection)
+// Trust Render's reverse proxy headers
 var forwardedOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
@@ -124,30 +138,41 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
-if (app.Environment.IsDevelopment())
+if (!app.Environment.IsDevelopment())
 {
-    app.UseDeveloperExceptionPage();
+    app.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsJsonAsync(new { message = "An unexpected server error occurred." });
+        });
+    });
 }
 else
 {
-    app.UseExceptionHandler("/Error");
+    app.UseDeveloperExceptionPage();
 }
 
-// Only redirect to HTTPS when NOT running behind a proxy that already handles it
 if (!app.Environment.IsProduction())
 {
     app.UseHttpsRedirection();
 }
 
+app.UseResponseCompression();
+app.UseResponseCaching();
+app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.UseRouting();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<UserActivityMiddleware>();
 
-app.MapRazorPages();
 app.MapControllers();
+app.MapFallbackToFile("index.html");
 
 if (args.Contains("--test"))
 {
@@ -158,10 +183,9 @@ if (args.Contains("--test"))
     Console.WriteLine($"\n================ TEST RESULTS: {passed}/{results.Count} PASSED ================");
     foreach (var r in results)
     {
-        Console.WriteLine($"[{(r.Passed ? "PASS" : "FAIL")}] {r.Category} - {r.TestName}: {r.Message}");
+        Console.WriteLine($"[{(r.Passed ? "PASS" : "FAIL")}] {r.TestName}: {r.Message}");
     }
-    Console.WriteLine("=================================================================\n");
-    return;
+    Environment.Exit(passed == results.Count ? 0 : 1);
 }
 
 app.Run();
