@@ -100,7 +100,7 @@ namespace GymGuide.Pages.Member
             var latestLog = member.WeightLogs.OrderByDescending(w => w.LoggedAt).FirstOrDefault();
             if (latestLog != null && Input.HeightCm.HasValue)
             {
-                latestLog.Bmi = _bmiService.CalculateBmi(Input.HeightCm.Value, latestLog.WeightKg);
+                latestLog.Bmi = _bmiService.CalculateBmi(latestLog.WeightKg, Input.HeightCm.Value);
                 latestLog.Bmicategory = _bmiService.GetBmiCategory(latestLog.Bmi);
             }
 

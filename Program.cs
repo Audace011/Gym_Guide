@@ -93,13 +93,23 @@ builder.Services.AddScoped<ITrainerAssignmentService, TrainerAssignmentService>(
 
 builder.Services.AddRazorPages();
 
+// Ensure Antiforgery works smoothly behind reverse proxy
+builder.Services.AddAntiforgery(options =>
+{
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+});
+
 var app = builder.Build();
 
-// Trust Render's reverse proxy headers (required for HTTPS redirect detection)
-app.UseForwardedHeaders(new ForwardedHeadersOptions
+// Trust Render's reverse proxy headers (required for HTTPS and Antiforgery detection)
+var forwardedOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
-});
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 
 using (var scope = app.Services.CreateScope())
 {

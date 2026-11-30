@@ -90,7 +90,7 @@ namespace GymGuide.Pages.Member
             }
 
             decimal height = member.HeightCm ?? 170;
-            decimal bmi = _bmiService.CalculateBmi(height, Input.NewWeightKg);
+            decimal bmi = _bmiService.CalculateBmi(Input.NewWeightKg, height);
             string category = _bmiService.GetBmiCategory(bmi);
 
             var log = new WeightLog

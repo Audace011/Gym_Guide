@@ -97,7 +97,7 @@ namespace GymGuide.Pages.Account
             _context.Members.Add(memberEntity);
             await _context.SaveChangesAsync();
 
-            var bmi = _bmiService.CalculateBmi(Input.HeightCm, Input.InitialWeightKg);
+            var bmi = _bmiService.CalculateBmi(Input.InitialWeightKg, Input.HeightCm);
             var category = _bmiService.GetBmiCategory(bmi);
 
             var weightLog = new WeightLog
