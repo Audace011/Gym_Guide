@@ -296,27 +296,6 @@ const App = (() => {
                 </div>
             </section>
 
-            <div class="row g-3 mb-4">
-                <div class="col-4">
-                    <div class="stat-card">
-                        <div class="stat-number">${stats.activeMembers}+</div>
-                        <div class="stat-label">Members</div>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="stat-card">
-                        <div class="stat-number">${stats.availableTrainers}</div>
-                        <div class="stat-label">Coaches</div>
-                    </div>
-                </div>
-                <div class="col-4">
-                    <div class="stat-card">
-                        <div class="stat-number">${stats.trainingPrograms}</div>
-                        <div class="stat-label">Programs</div>
-                    </div>
-                </div>
-            </div>
-
             <div id="section-features" class="row g-4 mb-4">
                 <div class="col-md-4">
                     <div class="card-fitness p-4 h-100">
