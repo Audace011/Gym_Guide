@@ -296,6 +296,25 @@ const App = (() => {
                 </div>
             </section>
 
+            <!-- Quick Access Bar -->
+            <div class="card-fitness p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span class="fw-bold small text-uppercase text-muted"><i class="bi bi-lightning-fill text-warning me-1"></i>Quick Access</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-features')">
+                        <i class="bi bi-stars me-1"></i>Features
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-programs')">
+                        <i class="bi bi-journal-richtext me-1"></i>Training Programs
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-plans')">
+                        <i class="bi bi-card-checklist me-1"></i>Membership Plans
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-bmi')">
+                        <i class="bi bi-calculator me-1"></i>BMI Guide
+                    </button>
+                </div>
+            </div>
+
             <div class="row g-3 mb-4">
                 <div class="col-4">
                     <div class="stat-card">
@@ -317,7 +336,7 @@ const App = (() => {
                 </div>
             </div>
 
-            <div class="row g-4 mb-4">
+            <div id="section-features" class="row g-4 mb-4">
                 <div class="col-md-4">
                     <div class="card-fitness p-4 h-100">
                         <div class="text-warning fs-2 mb-2"><i class="bi bi-calculator-fill"></i></div>
@@ -342,7 +361,7 @@ const App = (() => {
             </div>
 
             <!-- Filterable Training Programs (Client-side filtering: zero backend calls) -->
-            <div class="card-fitness p-4 mb-4">
+            <div id="section-programs" class="card-fitness p-4 mb-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
                         <h4 class="mb-0">Explore Training Programs</h4>
@@ -368,7 +387,7 @@ const App = (() => {
 
             <!-- Membership Plans & BMI Reference -->
             <div class="row g-4">
-                <div class="col-lg-6">
+                <div id="section-plans" class="col-lg-6">
                     <div class="card-fitness p-4 h-100">
                         <h4 class="mb-3">Membership Plans</h4>
                         <div class="row g-3">
@@ -387,7 +406,7 @@ const App = (() => {
                         </div>
                     </div>
                 </div>
-                <div class="col-lg-6">
+                <div id="section-bmi" class="col-lg-6">
                     <div class="card-fitness p-4 h-100">
                         <h4 class="mb-3">BMI Classification Guide</h4>
                         <div class="table-responsive">
@@ -409,6 +428,11 @@ const App = (() => {
         `;
 
         filterPublicCourses();
+    }
+
+    function scrollToSection(id) {
+        const el = document.getElementById(id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function filterPublicCourses() {
@@ -1433,6 +1457,7 @@ const App = (() => {
         adjustZoom,
         toggleAccessibleFont,
         toggleSidebarCollapse,
+        scrollToSection,
         filterPublicCourses,
         submitLogin,
         submitMfa,
