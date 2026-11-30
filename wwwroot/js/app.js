@@ -296,25 +296,6 @@ const App = (() => {
                 </div>
             </section>
 
-            <!-- Quick Access Bar -->
-            <div class="card-fitness p-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
-                <span class="fw-bold small text-uppercase text-muted"><i class="bi bi-lightning-fill text-warning me-1"></i>Quick Access</span>
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-features')">
-                        <i class="bi bi-stars me-1"></i>Features
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-programs')">
-                        <i class="bi bi-journal-richtext me-1"></i>Training Programs
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-plans')">
-                        <i class="bi bi-card-checklist me-1"></i>Membership Plans
-                    </button>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="App.scrollToSection('section-bmi')">
-                        <i class="bi bi-calculator me-1"></i>BMI Guide
-                    </button>
-                </div>
-            </div>
-
             <div class="row g-3 mb-4">
                 <div class="col-4">
                     <div class="stat-card">
@@ -360,28 +341,29 @@ const App = (() => {
                 </div>
             </div>
 
-            <!-- Filterable Training Programs (Client-side filtering: zero backend calls) -->
+            <!-- Filterable Training Programs with Quick-Link Tabs (Client-side: zero backend calls) -->
             <div id="section-programs" class="card-fitness p-4 mb-4">
                 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                     <div>
                         <h4 class="mb-0">Explore Training Programs</h4>
-                        <small class="text-muted">Filter programs locally without reloading</small>
+                        <small class="text-muted">Quick links &amp; instant local filtering</small>
                     </div>
-                    <div class="d-flex gap-2">
-                        <select id="filterGoal" class="form-select form-select-sm" onchange="App.filterPublicCourses()">
-                            <option value="">All Goals</option>
-                            <option value="Weight loss">Weight loss</option>
-                            <option value="Muscle gain">Muscle gain</option>
-                            <option value="Stay fit">Stay fit</option>
-                        </select>
-                        <select id="filterLevel" class="form-select form-select-sm" onchange="App.filterPublicCourses()">
-                            <option value="">All Levels</option>
-                            <option value="Beginner">Beginner</option>
-                            <option value="Intermediate">Intermediate</option>
-                            <option value="Advanced">Advanced</option>
-                        </select>
-                    </div>
+                    <select id="filterLevel" class="form-select form-select-sm w-auto" onchange="App.filterPublicCourses()">
+                        <option value="">All Levels</option>
+                        <option value="Beginner">Beginner</option>
+                        <option value="Intermediate">Intermediate</option>
+                        <option value="Advanced">Advanced</option>
+                    </select>
                 </div>
+                <ul class="nav nav-pills gap-2 mb-3" id="programQuickTabs">
+                    <li class="nav-item"><button type="button" class="nav-link active py-1 px-3" data-goal="" onclick="App.setGoalTab(this, '')">All Programs</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Weight loss" onclick="App.setGoalTab(this, 'Weight loss')">Weight loss</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Muscle gain" onclick="App.setGoalTab(this, 'Muscle gain')">Muscle gain</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Stay fit" onclick="App.setGoalTab(this, 'Stay fit')">Stay fit</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" onclick="App.scrollToSection('section-plans')"><i class="bi bi-card-checklist me-1"></i>Membership Plans</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" onclick="App.scrollToSection('section-bmi')"><i class="bi bi-calculator me-1"></i>BMI Guide</button></li>
+                </ul>
+                <input type="hidden" id="filterGoal" value="" />
                 <div id="publicCoursesGrid" class="row g-3"></div>
             </div>
 
@@ -433,6 +415,14 @@ const App = (() => {
     function scrollToSection(id) {
         const el = document.getElementById(id);
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function setGoalTab(btn, goal) {
+        document.querySelectorAll('#programQuickTabs .nav-link').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const input = document.getElementById('filterGoal');
+        if (input) input.value = goal;
+        filterPublicCourses();
     }
 
     function filterPublicCourses() {
@@ -1458,6 +1448,7 @@ const App = (() => {
         toggleAccessibleFont,
         toggleSidebarCollapse,
         scrollToSection,
+        setGoalTab,
         filterPublicCourses,
         submitLogin,
         submitMfa,
