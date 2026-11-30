@@ -336,8 +336,8 @@ const App = (() => {
                 </div>
                 <ul class="nav nav-pills gap-2 mb-3" id="programQuickTabs">
                     <li class="nav-item"><button type="button" class="nav-link active py-1 px-3" data-goal="" onclick="App.setGoalTab(this, '')">All Programs</button></li>
-                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Weight loss" onclick="App.setGoalTab(this, 'Weight loss')">Weight loss</button></li>
-                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Muscle gain" onclick="App.setGoalTab(this, 'Muscle gain')">Muscle gain</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Lose weight" onclick="App.setGoalTab(this, 'Lose weight')">Lose weight</button></li>
+                    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Build muscle" onclick="App.setGoalTab(this, 'Build muscle')">Build muscle</button></li>
                     <li class="nav-item"><button type="button" class="nav-link py-1 px-3" data-goal="Stay fit" onclick="App.setGoalTab(this, 'Stay fit')">Stay fit</button></li>
                     <li class="nav-item"><button type="button" class="nav-link py-1 px-3" onclick="App.scrollToSection('section-plans')"><i class="bi bi-card-checklist me-1"></i>Membership Plans</button></li>
                     <li class="nav-item"><button type="button" class="nav-link py-1 px-3" onclick="App.scrollToSection('section-bmi')"><i class="bi bi-calculator me-1"></i>BMI Guide</button></li>
