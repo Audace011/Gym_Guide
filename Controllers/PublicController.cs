@@ -52,6 +52,8 @@ public class PublicController : ControllerBase
 
         var courses = await _context.TrainingCourses
             .AsNoTracking()
+            .Include(c => c.CourseExercises)
+                .ThenInclude(ce => ce.Exercise)
             .OrderBy(c => c.Name)
             .Select(c => new
             {
@@ -61,7 +63,19 @@ public class PublicController : ControllerBase
                 c.DurationWeeks,
                 c.Level,
                 c.Goal,
-                bmiCategory = c.Bmicategory
+                bmiCategory = c.Bmicategory,
+                exercises = c.CourseExercises
+                    .OrderBy(ce => ce.CourseExerciseId)
+                    .Select(ce => new
+                    {
+                        day = ce.DayOfWeek,
+                        name = ce.Exercise != null ? ce.Exercise.Name : "Exercise",
+                        muscleGroup = ce.Exercise != null ? ce.Exercise.MuscleGroup : "",
+                        ce.Sets,
+                        ce.Reps,
+                        ce.DurationMinutes
+                    })
+                    .ToList()
             })
             .ToListAsync();
 

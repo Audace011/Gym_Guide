@@ -422,19 +422,113 @@ const App = (() => {
 
         grid.innerHTML = filtered.map(c => `
             <div class="col-md-4">
-                <div class="border rounded-3 p-3 h-100">
-                    <div class="d-flex justify-content-between align-items-start mb-2">
-                        <h6 class="mb-0">${escapeHtml(c.name)}</h6>
-                        <span class="badge bg-secondary">${escapeHtml(c.level)}</span>
+                <div class="card-fitness p-3 h-100 d-flex flex-column justify-content-between" role="button" tabindex="0"
+                     onclick="App.openCourseDetails(${c.courseId})"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();App.openCourseDetails(${c.courseId});}">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h6 class="mb-0">${escapeHtml(c.name)}</h6>
+                            <span class="badge bg-secondary">${escapeHtml(c.level)}</span>
+                        </div>
+                        <p class="small text-muted mb-2">${escapeHtml(c.description || '')}</p>
                     </div>
-                    <p class="small text-muted mb-2">${escapeHtml(c.description || '')}</p>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <span class="badge bg-warning text-dark">${escapeHtml(c.goal)}</span>
-                        <span class="badge bg-light text-dark border">${c.durationWeeks} weeks</span>
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2">
+                        <div class="d-flex gap-1 flex-wrap">
+                            <span class="badge bg-warning text-dark">${escapeHtml(c.goal)}</span>
+                            <span class="badge bg-light text-dark border">${c.durationWeeks} weeks</span>
+                        </div>
+                        <span class="small fw-semibold text-warning">View Plan <i class="bi bi-arrow-right"></i></span>
                     </div>
                 </div>
             </div>
         `).join('');
+    }
+
+    function openCourseDetails(courseId) {
+        const course = state.overview?.courses?.find(c => c.courseId === courseId);
+        if (!course) return;
+
+        let modalEl = document.getElementById('courseDetailModal');
+        if (!modalEl) {
+            modalEl = document.createElement('div');
+            modalEl.id = 'courseDetailModal';
+            modalEl.className = 'modal fade';
+            modalEl.tabIndex = -1;
+            modalEl.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(modalEl);
+        }
+
+        const dayOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        const grouped = {};
+        (course.exercises || []).forEach(ex => {
+            const d = ex.day || 'General';
+            if (!grouped[d]) grouped[d] = [];
+            grouped[d].push(ex);
+        });
+        const sortedDays = Object.keys(grouped).sort((a, b) => {
+            const ia = dayOrder.indexOf(a);
+            const ib = dayOrder.indexOf(b);
+            return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+
+        const scheduleHtml = sortedDays.length === 0
+            ? `<p class="text-muted mb-0">Exercise schedule will be personalized upon enrollment.</p>`
+            : sortedDays.map(day => `
+                <div class="mb-3">
+                    <h6 class="fw-bold text-warning mb-2">${escapeHtml(day)}</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr><th>Exercise</th><th>Muscle</th><th>Sets</th><th>Reps / Time</th></tr>
+                            </thead>
+                            <tbody>
+                                ${grouped[day].map(ex => `
+                                    <tr>
+                                        <td><strong>${escapeHtml(ex.name)}</strong></td>
+                                        <td><span class="badge bg-secondary">${escapeHtml(ex.muscleGroup || '-')}</span></td>
+                                        <td>${ex.sets ?? '-'}</td>
+                                        <td>${ex.reps ? `${ex.reps} reps` : ex.durationMinutes ? `${ex.durationMinutes} min` : '-'}</td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `).join('');
+
+        modalEl.innerHTML = `
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title mb-1">${escapeHtml(course.name)}</h5>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <span class="badge bg-warning text-dark">${escapeHtml(course.goal)}</span>
+                                <span class="badge bg-secondary">${escapeHtml(course.level)}</span>
+                                <span class="badge bg-info text-dark">${escapeHtml(course.bmiCategory || 'All BMI')}</span>
+                                <span class="badge bg-light text-dark border">${course.durationWeeks} weeks</span>
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted">${escapeHtml(course.description || '')}</p>
+                        <hr />
+                        <h6 class="fw-bold mb-3">Weekly Exercise Schedule</h6>
+                        ${scheduleHtml}
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                        ${state.user
+                            ? `<button type="button" class="btn btn-gym" data-bs-dismiss="modal" onclick="App.navigate('${state.user.role === 'Member' ? 'member-course' : 'home'}')">Go to My Course</button>`
+                            : `<button type="button" class="btn btn-gym" data-bs-dismiss="modal" onclick="App.navigate('register')">Start This Program</button>`
+                        }
+                    </div>
+                </div>
+            </div>
+        `;
+
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     // ── Authentication (Unified Login + MFA for Privileged Accounts) ──────────
@@ -1429,6 +1523,7 @@ const App = (() => {
         scrollToSection,
         setGoalTab,
         filterPublicCourses,
+        openCourseDetails,
         submitLogin,
         submitMfa,
         previewRegisterBmi,
