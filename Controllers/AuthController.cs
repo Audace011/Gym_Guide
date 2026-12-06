@@ -24,6 +24,7 @@ public class AuthController : ControllerBase
     private readonly IRecommendationService _recommendationService;
     private readonly IMemoryCache _cache;
     private readonly IDataProtector _protector;
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         UserManager<IdentityUser> userManager,
@@ -32,7 +33,8 @@ public class AuthController : ControllerBase
         IBmiService bmiService,
         IRecommendationService recommendationService,
         IMemoryCache cache,
-        IDataProtectionProvider dataProtectionProvider)
+        IDataProtectionProvider dataProtectionProvider,
+        ILogger<AuthController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -41,6 +43,7 @@ public class AuthController : ControllerBase
         _recommendationService = recommendationService;
         _cache = cache;
         _protector = dataProtectionProvider.CreateProtector("GymGuide.ActivityCookie.v1");
+        _logger = logger;
     }
 
     public class MfaVerifyRequest
@@ -86,13 +89,14 @@ public class AuthController : ControllerBase
                 RememberMe = input.RememberMe
             }, TimeSpan.FromMinutes(5));
 
+            _logger.LogInformation("[MFA] Verification code for {Email}: {Code} (valid for 5 minutes)", user.Email, code);
+
             return Ok(new
             {
                 requiresMfa = true,
                 challengeToken,
                 expiresInSeconds = 300,
-                demoCode = code,
-                message = "Verification code required to complete sign-in."
+                message = "Multi-factor verification is required. Enter the 6-digit verification code from the server logs."
             });
         }
 

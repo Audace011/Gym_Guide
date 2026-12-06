@@ -43,6 +43,7 @@ public class MemberApiController : ControllerBase
 
     public class UpdateProfileRequest
     {
+        [GymGuide.Validation.ValidDateOfBirth]
         public DateOnly? DateOfBirth { get; set; }
         public string? Gender { get; set; }
         public decimal? HeightCm { get; set; }
@@ -114,6 +115,12 @@ public class MemberApiController : ControllerBase
     [HttpPut("profile")]
     public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest input)
     {
+        if (!ModelState.IsValid)
+        {
+            var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+            return BadRequest(new { message = errors.FirstOrDefault() ?? "Invalid profile details.", errors });
+        }
+
         var member = await GetCurrentMemberAsync(includeDetails: true);
         if (member == null) return NotFound(new { message = "Member profile not found." });
 

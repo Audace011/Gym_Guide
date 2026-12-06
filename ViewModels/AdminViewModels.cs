@@ -88,7 +88,8 @@ namespace GymGuide.ViewModels
 
         [Required(ErrorMessage = "Password is required.")]
         [DataType(DataType.Password)]
-        public string Password { get; set; } = "Trainer@12345";
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "Password must be at least 6 characters.")]
+        public string Password { get; set; } = string.Empty;
 
         [Required]
         public string Specialization { get; set; } = "Stay fit";

@@ -195,6 +195,28 @@ namespace GymGuide.Tests
                 }
             }));
 
+            // ==========================================
+            // 6. Date Validation (Past & Far-Future)
+            // ==========================================
+            results.Add(RunTest("Date Validation: DateOfBirth allows valid past, blocks future & <1900", "Validation", () =>
+            {
+                var attr = new GymGuide.Validation.ValidDateOfBirthAttribute();
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                Assert(attr.IsValid(new DateOnly(1998, 5, 10)), "Valid past DOB should pass.");
+                Assert(!attr.IsValid(today.AddYears(1)), "Future DOB should fail.");
+                Assert(!attr.IsValid(today.AddYears(-5)), "Under-13 DOB should fail.");
+                Assert(!attr.IsValid(new DateOnly(1850, 1, 1)), "Pre-1900 DOB should fail.");
+            }));
+
+            results.Add(RunTest("Date Validation: Operational date blocks far-past & far-future", "Validation", () =>
+            {
+                var attr = new GymGuide.Validation.ValidOperationalDateAttribute();
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                Assert(attr.IsValid(today), "Today should pass.");
+                Assert(!attr.IsValid(today.AddYears(10)), "Far-future date should fail.");
+                Assert(!attr.IsValid(today.AddYears(-20)), "Far-past date should fail.");
+            }));
+
             return results;
         }
 

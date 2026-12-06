@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using GymGuide.Models;
+using GymGuide.Validation;
 
 namespace GymGuide.ViewModels
 {
@@ -12,6 +13,7 @@ namespace GymGuide.ViewModels
 
         [Display(Name = "Date of Birth")]
         [DataType(DataType.Date)]
+        [ValidDateOfBirth]
         public DateOnly? DateOfBirth { get; set; }
 
         public string? Gender { get; set; }

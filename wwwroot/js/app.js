@@ -10,6 +10,8 @@ const App = (() => {
         user: null,
         activity: null,
         overview: null,
+        cache: {},
+        inFlight: {},
         zoom: parseInt(localStorage.getItem('gg_zoom') || '100', 10),
         theme: localStorage.getItem('gg_theme') || 'light',
         accessibleFont: localStorage.getItem('gg_font') === '1',
@@ -98,7 +100,55 @@ const App = (() => {
         }
     }
 
-    // ── API Helper (One Request Per Action) ───────────────────────────────────
+    // ── API Helper & Client-Side Cache (No Duplicate Backend Calls) ──────────
+    async function getCached(key, url) {
+        if (Object.prototype.hasOwnProperty.call(state.cache, key)) {
+            return state.cache[key];
+        }
+        if (state.inFlight[key]) {
+            return state.inFlight[key];
+        }
+        state.inFlight[key] = api(url)
+            .then(data => {
+                state.cache[key] = data;
+                return data;
+            })
+            .finally(() => {
+                delete state.inFlight[key];
+            });
+        return state.inFlight[key];
+    }
+
+    function invalidateCache(...keys) {
+        if (!keys.length) {
+            state.cache = {};
+            return;
+        }
+        keys.forEach(prefix => {
+            Object.keys(state.cache).forEach(k => {
+                if (k === prefix || k.startsWith(`${prefix}:`)) {
+                    delete state.cache[k];
+                }
+            });
+        });
+    }
+
+    function maxBirthDateStr(minAgeYears = 13) {
+        const d = new Date();
+        d.setFullYear(d.getFullYear() - minAgeYears);
+        return d.toISOString().split('T')[0];
+    }
+
+    function validateDobClient(dobStr) {
+        if (!dobStr) return null;
+        const maxStr = maxBirthDateStr(13);
+        const todayStr = new Date().toISOString().split('T')[0];
+        if (dobStr > todayStr) return 'Date of birth cannot be in the future.';
+        if (dobStr > maxStr) return 'Member must be at least 13 years old.';
+        if (dobStr < '1900-01-01') return 'Date of birth cannot be earlier than 1900-01-01.';
+        return null;
+    }
+
     async function api(url, options = {}) {
         const res = await fetch(url, {
             credentials: 'same-origin',
@@ -272,7 +322,7 @@ const App = (() => {
     // ── Public Landing Page (Explains System Before Sign-Up) ──────────────────
     async function renderHome(container) {
         if (!state.overview) {
-            state.overview = await api('/api/public/overview');
+            state.overview = await getCached('overview', '/api/public/overview');
         }
         const { stats, plans, courses } = state.overview;
 
@@ -287,8 +337,8 @@ const App = (() => {
                         </p>
                         <div class="d-flex gap-3 flex-wrap">
                             ${state.user
-                                ? `<button class="btn btn-gym btn-lg px-4" onclick="App.navigate('${state.user.role === 'Admin' ? 'admin-dashboard' : state.user.role === 'Trainer' ? 'trainer-dashboard' : 'member-course'}')"><i class="bi bi-speedometer2 me-2"></i>Open My Dashboard</button>`
-                                : `<button class="btn btn-gym btn-lg px-4" onclick="App.navigate('register')"><i class="bi bi-person-plus me-2"></i>Create Member Account</button>
+            ? `<button class="btn btn-gym btn-lg px-4" onclick="App.navigate('${state.user.role === 'Admin' ? 'admin-dashboard' : state.user.role === 'Trainer' ? 'trainer-dashboard' : 'member-course'}')"><i class="bi bi-speedometer2 me-2"></i>Open My Dashboard</button>`
+            : `<button class="btn btn-gym btn-lg px-4" onclick="App.navigate('register')"><i class="bi bi-person-plus me-2"></i>Create Member Account</button>
                                    <button class="btn btn-outline-light btn-lg px-4" onclick="App.navigate('login')"><i class="bi bi-box-arrow-in-right me-2"></i>Sign In</button>`
                             }
                         </div>
@@ -594,7 +644,7 @@ const App = (() => {
                 state.mfaChallengeToken = res.challengeToken;
                 document.getElementById('loginForm').classList.add('d-none');
                 document.getElementById('mfaForm').classList.remove('d-none');
-                document.getElementById('mfaInfo').innerHTML = `Multi-factor verification is required for this account. Verification code: <strong>${escapeHtml(res.demoCode)}</strong>`;
+                document.getElementById('mfaInfo').textContent = res.message || 'Multi-factor verification is required. Enter your 6-digit verification code.';
                 return;
             }
 
@@ -623,6 +673,7 @@ const App = (() => {
 
     async function completeSignIn(userPayload) {
         state.user = userPayload;
+        invalidateCache();
         updateShell();
         const target = userPayload.role === 'Admin' ? 'admin-dashboard'
             : userPayload.role === 'Trainer' ? 'trainer-dashboard'
@@ -651,7 +702,11 @@ const App = (() => {
                                     <label class="form-label fw-semibold">Phone Number</label>
                                     <input type="text" id="regPhone" class="form-control" />
                                 </div>
-                                <div class="col-md-6">
+                                <div class="col-md-3">
+                                    <label class="form-label fw-semibold">Date of Birth</label>
+                                    <input type="date" id="regDob" class="form-control" min="1900-01-01" max="${maxBirthDateStr(13)}" />
+                                </div>
+                                <div class="col-md-3">
                                     <label class="form-label fw-semibold">Gender</label>
                                     <select id="regGender" class="form-select">
                                         <option value="Male">Male</option>
@@ -708,6 +763,12 @@ const App = (() => {
     async function submitRegister(e) {
         e.preventDefault();
         clearAlert();
+        const dobVal = document.getElementById('regDob')?.value || '';
+        const dobErr = validateDobClient(dobVal);
+        if (dobErr) {
+            showAlert(dobErr, 'danger');
+            return;
+        }
         try {
             const res = await api('/api/auth/register', {
                 method: 'POST',
@@ -715,6 +776,7 @@ const App = (() => {
                     fullName: document.getElementById('regName').value,
                     email: document.getElementById('regEmail').value,
                     phoneNumber: document.getElementById('regPhone').value,
+                    dateOfBirth: dobVal || null,
                     gender: document.getElementById('regGender').value,
                     heightCm: parseFloat(document.getElementById('regHeight').value),
                     initialWeightKg: parseFloat(document.getElementById('regWeight').value),
@@ -734,13 +796,15 @@ const App = (() => {
         await api('/api/auth/logout', { method: 'POST' });
         state.user = null;
         state.activity = null;
+        state.inFlight = {};
+        invalidateCache();
         updateShell();
         await navigate('home');
     }
 
     // ── Member Views ──────────────────────────────────────────────────────────
     async function renderMemberCourse(container) {
-        const data = await api('/api/member/my-course');
+        const data = await getCached('member-course', '/api/member/my-course');
         if (!data.hasCourse) {
             container.innerHTML = `
                 <div class="card-fitness p-4 text-center">
@@ -824,6 +888,7 @@ const App = (() => {
                 method: 'POST',
                 body: JSON.stringify({ memberCourseId })
             });
+            invalidateCache('member-course');
             showAlert(res.message, res.logged ? 'success' : 'info');
             await renderMemberCourse(document.getElementById('appView'));
         } catch (err) {
@@ -832,7 +897,7 @@ const App = (() => {
     }
 
     async function renderMemberWeight(container) {
-        const data = await api('/api/member/weight-tracker');
+        const data = await getCached('member-weight', '/api/member/weight-tracker');
         container.innerHTML = `
             <h2 class="mb-4">Weight &amp; BMI Tracker</h2>
             <div class="row g-4">
@@ -904,6 +969,7 @@ const App = (() => {
                 method: 'POST',
                 body: JSON.stringify({ weightKg: parseFloat(document.getElementById('newWeightInput').value) })
             });
+            invalidateCache('member-weight', 'member-profile');
             showAlert(res.message);
             await renderMemberWeight(document.getElementById('appView'));
         } catch (err) {
@@ -912,7 +978,7 @@ const App = (() => {
     }
 
     async function renderMemberProfile(container) {
-        const p = await api('/api/member/profile');
+        const p = await getCached('member-profile', '/api/member/profile');
         container.innerHTML = `
             <h2 class="mb-4">My Profile &amp; Coaching</h2>
             <div class="row g-4">
@@ -929,18 +995,22 @@ const App = (() => {
                                     <label class="form-label">Email</label>
                                     <input class="form-control" value="${escapeHtml(p.email)}" disabled />
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
+                                    <label class="form-label">Date of Birth</label>
+                                    <input type="date" id="profDob" class="form-control" value="${p.dateOfBirth || ''}" min="1900-01-01" max="${maxBirthDateStr(13)}" />
+                                </div>
+                                <div class="col-md-6">
                                     <label class="form-label">Height (cm)</label>
                                     <input type="number" step="0.1" id="profHeight" class="form-control" value="${p.heightCm || 170}" required />
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label class="form-label">Gender</label>
                                     <select id="profGender" class="form-select">
                                         <option value="Male" ${p.gender === 'Male' ? 'selected' : ''}>Male</option>
                                         <option value="Female" ${p.gender === 'Female' ? 'selected' : ''}>Female</option>
                                     </select>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-6">
                                     <label class="form-label">Goal</label>
                                     <select id="profGoal" class="form-select">
                                         <option value="Stay fit" ${p.goal === 'Stay fit' ? 'selected' : ''}>Stay fit</option>
@@ -975,15 +1045,23 @@ const App = (() => {
 
     async function submitMemberProfile(e) {
         e.preventDefault();
+        const dobVal = document.getElementById('profDob')?.value || '';
+        const dobErr = validateDobClient(dobVal);
+        if (dobErr) {
+            showAlert(dobErr, 'danger');
+            return;
+        }
         try {
             const res = await api('/api/member/profile', {
                 method: 'PUT',
                 body: JSON.stringify({
+                    dateOfBirth: dobVal || null,
                     heightCm: parseFloat(document.getElementById('profHeight').value),
                     gender: document.getElementById('profGender').value,
                     goal: document.getElementById('profGoal').value
                 })
             });
+            invalidateCache('member-profile', 'member-weight');
             showAlert(res.message);
             await renderMemberProfile(document.getElementById('appView'));
         } catch (err) {
@@ -994,6 +1072,7 @@ const App = (() => {
     async function requestTrainerOneClick() {
         try {
             const res = await api('/api/member/request-trainer', { method: 'POST' });
+            invalidateCache('member-profile');
             showAlert(res.message, res.success ? 'success' : 'warning');
             if (state.currentView === 'member-profile') {
                 await renderMemberProfile(document.getElementById('appView'));
@@ -1005,7 +1084,7 @@ const App = (() => {
 
     // ── Trainer Views ─────────────────────────────────────────────────────────
     async function renderTrainerDashboard(container) {
-        const data = await api('/api/trainer/dashboard');
+        const data = await getCached('trainer-dashboard', '/api/trainer/dashboard');
         if (!data.trainer) {
             container.innerHTML = `<div class="alert alert-info">No trainer profile found.</div>`;
             return;
@@ -1044,7 +1123,7 @@ const App = (() => {
     }
 
     async function renderTrainerMemberDetails(container, memberId) {
-        const data = await api(`/api/trainer/members/${memberId}`);
+        const data = await getCached(`trainer-member:${memberId}`, `/api/trainer/members/${memberId}`);
         container.innerHTML = `
             <button class="btn btn-sm btn-outline-secondary mb-3" onclick="App.navigate('trainer-dashboard')">&larr; Back to Clients</button>
             <div class="row g-4">
@@ -1100,6 +1179,7 @@ const App = (() => {
                 })
             });
             showAlert(res.message);
+            invalidateCache(`trainer-member:${memberId}`, 'trainer-dashboard');
             await renderTrainerMemberDetails(document.getElementById('appView'), memberId);
         } catch (err) {
             showAlert(err.message, 'danger');
@@ -1108,7 +1188,7 @@ const App = (() => {
 
     // ── Admin Views ───────────────────────────────────────────────────────────
     async function renderAdminDashboard(container) {
-        const d = await api('/api/admin/dashboard');
+        const d = await getCached('admin-dashboard', '/api/admin/dashboard');
         container.innerHTML = `
             <h2 class="mb-4">Admin Operations Dashboard</h2>
             <div class="row g-3 mb-4">
@@ -1154,6 +1234,7 @@ const App = (() => {
     async function resolveTrainerRequest(requestId) {
         try {
             const res = await api(`/api/admin/requests/${requestId}/resolve`, { method: 'POST' });
+            invalidateCache('admin-dashboard', 'admin-trainers', 'admin-reports');
             showAlert(res.message, res.success ? 'success' : 'warning');
             await renderAdminDashboard(document.getElementById('appView'));
         } catch (err) {
@@ -1162,7 +1243,7 @@ const App = (() => {
     }
 
     async function renderAdminTrainers(container) {
-        const list = await api('/api/admin/trainers');
+        const list = await getCached('admin-trainers', '/api/admin/trainers');
         container.innerHTML = `
             <div class="d-flex justify-content-between align-items-center mb-4">
                 <h2 class="mb-0">Manage Trainers</h2>
@@ -1175,7 +1256,7 @@ const App = (() => {
                             <input id="trName" class="form-control mb-2" placeholder="Full Name" required />
                             <input id="trEmail" type="email" class="form-control mb-2" placeholder="Email" required />
                             <input id="trPhone" class="form-control mb-2" placeholder="Phone" />
-                            <input id="trPass" type="password" class="form-control mb-2" value="Trainer@12345" required />
+                            <input id="trPass" type="password" class="form-control mb-2" placeholder="Password (min 6 chars)" minlength="6" required />
                             <select id="trSpec" class="form-select mb-2">
                                 <option value="Stay fit">Stay fit</option>
                                 <option value="Weight loss">Weight loss</option>
@@ -1229,6 +1310,9 @@ const App = (() => {
                     isAvailable: true
                 })
             });
+            invalidateCache('admin-trainers', 'admin-dashboard', 'admin-reports');
+            state.overview = null;
+            invalidateCache('overview');
             showAlert(res.message);
             await renderAdminTrainers(document.getElementById('appView'));
         } catch (err) {
@@ -1238,18 +1322,24 @@ const App = (() => {
 
     async function toggleTrainerAvail(id) {
         const res = await api(`/api/admin/trainers/${id}/toggle-availability`, { method: 'POST' });
+        invalidateCache('admin-trainers', 'admin-dashboard', 'admin-reports');
+        state.overview = null;
+        invalidateCache('overview');
         showAlert(res.message);
         await renderAdminTrainers(document.getElementById('appView'));
     }
 
     async function deleteTrainer(id) {
         const res = await api(`/api/admin/trainers/${id}`, { method: 'DELETE' });
+        invalidateCache('admin-trainers', 'admin-dashboard', 'admin-reports');
+        state.overview = null;
+        invalidateCache('overview');
         showAlert(res.message);
         await renderAdminTrainers(document.getElementById('appView'));
     }
 
     async function renderAdminCourses(container) {
-        const list = await api('/api/admin/courses');
+        const list = await getCached('admin-courses', '/api/admin/courses');
         container.innerHTML = `
             <h2 class="mb-4">Manage Courses</h2>
             <div class="row g-4">
@@ -1302,18 +1392,24 @@ const App = (() => {
                 bmicategory: document.getElementById('crBmi').value
             })
         });
+        invalidateCache('admin-courses', 'admin-dashboard');
+        state.overview = null;
+        invalidateCache('overview');
         showAlert(res.message);
         await renderAdminCourses(document.getElementById('appView'));
     }
 
     async function deleteCourse(id) {
         const res = await api(`/api/admin/courses/${id}`, { method: 'DELETE' });
+        invalidateCache('admin-courses', 'admin-dashboard');
+        state.overview = null;
+        invalidateCache('overview');
         showAlert(res.message);
         await renderAdminCourses(document.getElementById('appView'));
     }
 
     async function renderAdminExercises(container) {
-        const list = await api('/api/admin/exercises');
+        const list = await getCached('admin-exercises', '/api/admin/exercises');
         container.innerHTML = `
             <h2 class="mb-4">Manage Exercises</h2>
             <div class="row g-4">
@@ -1358,18 +1454,20 @@ const App = (() => {
                 description: document.getElementById('exDesc').value
             })
         });
+        invalidateCache('admin-exercises');
         showAlert(res.message);
         await renderAdminExercises(document.getElementById('appView'));
     }
 
     async function deleteExercise(id) {
         const res = await api(`/api/admin/exercises/${id}`, { method: 'DELETE' });
+        invalidateCache('admin-exercises');
         showAlert(res.message);
         await renderAdminExercises(document.getElementById('appView'));
     }
 
     async function renderAdminPlans(container) {
-        const list = await api('/api/admin/plans');
+        const list = await getCached('admin-plans', '/api/admin/plans');
         container.innerHTML = `
             <h2 class="mb-4">Membership Plans</h2>
             <div class="row g-4">
@@ -1413,12 +1511,15 @@ const App = (() => {
                 includesTrainer: document.getElementById('plTrainer').checked
             })
         });
+        invalidateCache('admin-plans', 'admin-payments');
+        state.overview = null;
+        invalidateCache('overview');
         showAlert(res.message);
         await renderAdminPlans(document.getElementById('appView'));
     }
 
     async function renderAdminPayments(container) {
-        const data = await api('/api/admin/payments');
+        const data = await getCached('admin-payments', '/api/admin/payments');
         window._adminPlans = data.plans;
         container.innerHTML = `
             <h2 class="mb-4">Payments</h2>
@@ -1478,12 +1579,13 @@ const App = (() => {
                 method: document.getElementById('payMethod').value
             })
         });
+        invalidateCache('admin-payments', 'admin-dashboard', 'admin-reports');
         showAlert(res.message);
         await renderAdminPayments(document.getElementById('appView'));
     }
 
     async function renderAdminReports(container) {
-        const r = await api('/api/admin/reports');
+        const r = await getCached('admin-reports', '/api/admin/reports');
         container.innerHTML = `
             <h2 class="mb-4">Financial &amp; Operations Reports</h2>
             <div class="row g-4">
