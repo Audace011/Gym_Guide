@@ -248,6 +248,7 @@ const App = (() => {
             items = [
                 { id: 'member-course', icon: 'bi-calendar2-check', label: 'My Course' },
                 { id: 'member-weight', icon: 'bi-graph-up-arrow', label: 'Weight & BMI' },
+                { id: 'member-payments', icon: 'bi-credit-card-fill', label: 'Payments & Plans' },
                 { id: 'member-profile', icon: 'bi-person-badge', label: 'My Profile' },
                 { id: 'home', icon: 'bi-compass', label: 'Explore Gym' }
             ];
@@ -297,6 +298,7 @@ const App = (() => {
                 case 'register': renderRegister(container); break;
                 case 'member-course': await renderMemberCourse(container); break;
                 case 'member-weight': await renderMemberWeight(container); break;
+                case 'member-payments': await renderMemberPayments(container); break;
                 case 'member-profile': await renderMemberProfile(container); break;
                 case 'trainer-dashboard': await renderTrainerDashboard(container); break;
                 case 'trainer-member': await renderTrainerMemberDetails(container, param); break;
@@ -1082,6 +1084,125 @@ const App = (() => {
         }
     }
 
+    async function renderMemberPayments(container) {
+        const data = await getCached('member-payments', '/api/member/payments');
+        window._memberPlans = data.plans || [];
+        window._memberCurrency = data.currency || 'EUR';
+
+        const statusBadge = (status) => {
+            if (status === 'Completed') return '<span class="badge bg-success">Completed</span>';
+            if (status === 'Pending') return '<span class="badge bg-warning text-dark">Pending</span>';
+            return '<span class="badge bg-danger">Failed</span>';
+        };
+
+        container.innerHTML = `
+            <h2 class="mb-4">Membership Plans &amp; MTN MoMo Payment</h2>
+            <div class="row g-4">
+                <div class="col-lg-5">
+                    <div class="card-fitness p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="mb-0">Pay with MTN MoMo</h5>
+                            <span class="badge bg-warning text-dark">Auto-Verified</span>
+                        </div>
+                        <p class="small text-muted mb-3">
+                            Choose a membership plan and enter your Mobile Money number. Payment confirmation is verified automatically in one step.
+                        </p>
+                        <form onsubmit="App.submitMomoPayment(event)">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="momoPlanId">Membership Plan</label>
+                                <select id="momoPlanId" class="form-select" onchange="App.syncMemberPlanSummary()" required>
+                                    ${(data.plans || []).map(p => `
+                                        <option value="${p.planId}">
+                                            ${escapeHtml(p.name)} — ${p.price} ${escapeHtml(data.currency)} (${p.durationMonths} mo)
+                                        </option>
+                                    `).join('')}
+                                </select>
+                            </div>
+                            <div id="momoPlanSummary" class="alert alert-light border small py-2 mb-3"></div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="momoPhone">MTN MoMo Phone Number</label>
+                                <input type="tel" id="momoPhone" class="form-control" value="${escapeHtml(data.defaultPhone || '')}"
+                                       placeholder="e.g. 250788123456 or 0788123456" required />
+                            </div>
+                            <button type="submit" id="btnPayMomo" class="btn btn-gym w-100 py-2">
+                                <i class="bi bi-phone-fill me-2"></i>Pay Now with MTN MoMo
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                <div class="col-lg-7">
+                    <div class="card-fitness p-4 h-100">
+                        <h5 class="mb-3">My Payment History</h5>
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr><th>Plan</th><th>Amount</th><th>Status</th><th class="hide-on-mobile">Date</th></tr>
+                                </thead>
+                                <tbody>
+                                    ${(data.payments || []).map(p => `
+                                        <tr>
+                                            <td>
+                                                <strong>${escapeHtml(p.planName)}</strong>
+                                                <div class="small text-muted hide-on-mobile">${escapeHtml(p.method)}</div>
+                                            </td>
+                                            <td><strong>${p.amount} ${escapeHtml(data.currency)}</strong></td>
+                                            <td>${statusBadge(p.status)}</td>
+                                            <td class="hide-on-mobile">${new Date(p.paidAt).toLocaleDateString()}</td>
+                                        </tr>
+                                    `).join('') || '<tr><td colspan="4" class="text-muted text-center py-3">No payments recorded yet.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        syncMemberPlanSummary();
+    }
+
+    function syncMemberPlanSummary() {
+        const select = document.getElementById('momoPlanId');
+        const box = document.getElementById('momoPlanSummary');
+        if (!select || !box) return;
+        const planId = parseInt(select.value, 10);
+        const plan = (window._memberPlans || []).find(p => p.planId === planId);
+        if (!plan) return;
+        box.innerHTML = `Total: <strong>${plan.price} ${escapeHtml(window._memberCurrency || 'EUR')}</strong> &bull; ${plan.durationMonths} month(s) &bull; ${plan.includesTrainer ? 'Includes Personal Trainer' : 'Self-Guided Plan'}`;
+    }
+
+    async function submitMomoPayment(e) {
+        e.preventDefault();
+        clearAlert();
+        const btn = document.getElementById('btnPayMomo');
+        const originalHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>Processing &amp; Verifying...`;
+        }
+
+        try {
+            const res = await api('/api/member/pay-momo', {
+                method: 'POST',
+                body: JSON.stringify({
+                    planId: parseInt(document.getElementById('momoPlanId').value, 10),
+                    phoneNumber: document.getElementById('momoPhone').value
+                })
+            });
+            invalidateCache('member-payments');
+            showAlert(res.message, res.status === 'Completed' ? 'success' : 'info');
+            await renderMemberPayments(document.getElementById('appView'));
+        } catch (err) {
+            invalidateCache('member-payments');
+            showAlert(err.message, 'danger');
+            await renderMemberPayments(document.getElementById('appView'));
+        } finally {
+            if (btn && document.body.contains(btn)) {
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            }
+        }
+    }
+
     // ── Trainer Views ─────────────────────────────────────────────────────────
     async function renderTrainerDashboard(container) {
         const data = await getCached('trainer-dashboard', '/api/trainer/dashboard');
@@ -1543,14 +1664,15 @@ const App = (() => {
                 <div class="col-lg-8">
                     <div class="card-fitness p-4">
                         <table class="table align-middle mb-0">
-                            <thead class="table-light"><tr><th>Member</th><th>Plan</th><th>Amount</th><th>Method</th><th class="hide-on-mobile">Date</th></tr></thead>
+                            <thead class="table-light"><tr><th>Member</th><th>Plan</th><th>Amount</th><th>Status</th><th class="hide-on-mobile">Method</th><th class="hide-on-mobile">Date</th></tr></thead>
                             <tbody>
                                 ${data.payments.map(p => `
                                     <tr>
                                         <td>${escapeHtml(p.memberName)}</td>
                                         <td>${escapeHtml(p.planName)}</td>
                                         <td><strong>$${p.amount}</strong></td>
-                                        <td>${escapeHtml(p.method)}</td>
+                                        <td><span class="badge ${p.status === 'Completed' ? 'bg-success' : p.status === 'Pending' ? 'bg-warning text-dark' : 'bg-danger'}">${escapeHtml(p.status || 'Completed')}</span></td>
+                                        <td class="hide-on-mobile">${escapeHtml(p.method)}</td>
                                         <td class="hide-on-mobile">${new Date(p.paidAt).toLocaleDateString()}</td>
                                     </tr>
                                 `).join('')}
@@ -1636,6 +1758,8 @@ const App = (() => {
         submitWeight,
         submitMemberProfile,
         requestTrainerOneClick,
+        syncMemberPlanSummary,
+        submitMomoPayment,
         submitAdjustCourse,
         resolveTrainerRequest,
         submitCreateTrainer,

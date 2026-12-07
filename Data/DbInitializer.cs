@@ -33,6 +33,8 @@ namespace GymGuide.Data
                 }
             }
 
+            await EnsurePaymentColumnsAsync(context);
+
             // 1. Roles
             string[] roles = { "Member", "Trainer", "Admin" };
             foreach (var role in roles)
@@ -309,6 +311,61 @@ namespace GymGuide.Data
                     }
                     await context.SaveChangesAsync();
                 }
+            }
+        }
+
+        private static async Task EnsurePaymentColumnsAsync(ApplicationDbContext context)
+        {
+            var provider = context.Database.ProviderName ?? string.Empty;
+            try
+            {
+                if (provider.Contains("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Payments\" ADD COLUMN IF NOT EXISTS \"Status\" varchar(20) NOT NULL DEFAULT 'Completed';");
+                    await context.Database.ExecuteSqlRawAsync(
+                        "ALTER TABLE \"Payments\" ADD COLUMN IF NOT EXISTS \"TransactionRef\" varchar(100) NULL;");
+                }
+                else if (provider.Contains("Sqlite", StringComparison.OrdinalIgnoreCase))
+                {
+                    var conn = context.Database.GetDbConnection();
+                    if (conn.State != System.Data.ConnectionState.Open)
+                        await conn.OpenAsync();
+
+                    var existingCols = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    using (var cmd = conn.CreateCommand())
+                    {
+                        cmd.CommandText = "PRAGMA table_info('Payments');";
+                        using var reader = await cmd.ExecuteReaderAsync();
+                        while (await reader.ReadAsync())
+                        {
+                            if (reader["name"] is string colName)
+                                existingCols.Add(colName);
+                        }
+                    }
+
+                    if (!existingCols.Contains("Status"))
+                    {
+                        await context.Database.ExecuteSqlRawAsync(
+                            "ALTER TABLE Payments ADD COLUMN Status TEXT NOT NULL DEFAULT 'Completed';");
+                    }
+                    if (!existingCols.Contains("TransactionRef"))
+                    {
+                        await context.Database.ExecuteSqlRawAsync(
+                            "ALTER TABLE Payments ADD COLUMN TransactionRef TEXT NULL;");
+                    }
+                }
+                else if (provider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
+                {
+                    await context.Database.ExecuteSqlRawAsync(
+                        "IF COL_LENGTH('Payments', 'Status') IS NULL ALTER TABLE Payments ADD Status NVARCHAR(20) NOT NULL DEFAULT 'Completed';");
+                    await context.Database.ExecuteSqlRawAsync(
+                        "IF COL_LENGTH('Payments', 'TransactionRef') IS NULL ALTER TABLE Payments ADD TransactionRef NVARCHAR(100) NULL;");
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[DbInitializer] EnsurePaymentColumns notice: {ex.Message}");
             }
         }
     }

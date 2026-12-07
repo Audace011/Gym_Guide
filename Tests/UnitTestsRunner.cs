@@ -217,6 +217,16 @@ namespace GymGuide.Tests
                 Assert(!attr.IsValid(today.AddYears(-20)), "Far-past date should fail.");
             }));
 
+            // ==========================================
+            // 7. MTN MoMo Helper Validation
+            // ==========================================
+            results.Add(RunTest("MoMo Payment: Phone MSISDN normalization", "Payments", () =>
+            {
+                Assert(GymGuide.Services.MomoPaymentService.NormalizeMsisdn("0788123456") == "250788123456", "Local 078 number should convert to 25078...");
+                Assert(GymGuide.Services.MomoPaymentService.NormalizeMsisdn("+250 788-123-456") == "250788123456", "Formatted number should normalize to digits.");
+                Assert(GymGuide.Services.MomoPaymentService.NormalizeMsisdn("12345") == null, "Too short phone number should return null.");
+            }));
+
             return results;
         }
 

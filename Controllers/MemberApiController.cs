@@ -24,6 +24,7 @@ public class MemberApiController : ControllerBase
     private readonly IRecommendationService _recommendationService;
     private readonly WorkoutService _workouts;
     private readonly ITrainerAssignmentService _trainerAssignmentService;
+    private readonly MomoPaymentService _momoService;
 
     public MemberApiController(
         ApplicationDbContext context,
@@ -31,7 +32,8 @@ public class MemberApiController : ControllerBase
         IBmiService bmiService,
         IRecommendationService recommendationService,
         WorkoutService workouts,
-        ITrainerAssignmentService trainerAssignmentService)
+        ITrainerAssignmentService trainerAssignmentService,
+        MomoPaymentService momoService)
     {
         _context = context;
         _userManager = userManager;
@@ -39,6 +41,7 @@ public class MemberApiController : ControllerBase
         _recommendationService = recommendationService;
         _workouts = workouts;
         _trainerAssignmentService = trainerAssignmentService;
+        _momoService = momoService;
     }
 
     public class UpdateProfileRequest
@@ -58,6 +61,12 @@ public class MemberApiController : ControllerBase
     public class CompleteSessionRequest
     {
         public int MemberCourseId { get; set; }
+    }
+
+    public class MomoCheckoutRequest
+    {
+        public int PlanId { get; set; }
+        public string PhoneNumber { get; set; } = string.Empty;
     }
 
     private async Task<Member?> GetCurrentMemberAsync(bool includeDetails = false)
@@ -303,6 +312,124 @@ public class MemberApiController : ControllerBase
             message = logged
                 ? "Great job! Today's workout session has been marked as completed."
                 : "Session completion already recorded for today."
+        });
+    }
+
+    [HttpGet("payments")]
+    public async Task<IActionResult> GetMyPayments()
+    {
+        var member = await GetCurrentMemberAsync(includeDetails: false);
+        if (member == null) return Forbid();
+
+        // Automatically sync any lingering Pending MoMo payment when member visits this tab (no polling)
+        var pending = await _context.Payments
+            .Where(p => p.MemberId == member.MemberId && p.Status == "Pending" && p.TransactionRef != null)
+            .ToListAsync();
+
+        if (pending.Count > 0 && _momoService.IsConfigured())
+        {
+            foreach (var p in pending)
+            {
+                var check = await _momoService.CheckTransactionStatusAsync(p.TransactionRef!);
+                if (check.Status is "Completed" or "Failed")
+                    p.Status = check.Status;
+            }
+            await _context.SaveChangesAsync();
+        }
+
+        var plans = await _context.MembershipPlans
+            .AsNoTracking()
+            .OrderBy(p => p.Price)
+            .Select(p => new
+            {
+                p.PlanId,
+                p.Name,
+                p.DurationMonths,
+                p.Price,
+                p.IncludesTrainer
+            })
+            .ToListAsync();
+
+        var payments = await _context.Payments
+            .AsNoTracking()
+            .Include(p => p.Plan)
+            .Where(p => p.MemberId == member.MemberId)
+            .OrderByDescending(p => p.PaidAt)
+            .Select(p => new
+            {
+                p.PaymentId,
+                planName = p.Plan.Name,
+                p.Amount,
+                p.Method,
+                p.Status,
+                p.TransactionRef,
+                p.PaidAt
+            })
+            .ToListAsync();
+
+        var userPhone = await _context.Users
+            .AsNoTracking()
+            .Where(u => u.UserId == member.UserId)
+            .Select(u => u.PhoneNumber)
+            .FirstOrDefaultAsync();
+
+        return Ok(new
+        {
+            momoConfigured = _momoService.IsConfigured(),
+            currency = _momoService.GetCurrency(),
+            defaultPhone = userPhone ?? "",
+            plans,
+            payments
+        });
+    }
+
+    [HttpPost("pay-momo")]
+    public async Task<IActionResult> PayWithMomo([FromBody] MomoCheckoutRequest request, CancellationToken cancellationToken)
+    {
+        var member = await GetCurrentMemberAsync(includeDetails: false);
+        if (member == null) return Forbid();
+
+        var msisdn = MomoPaymentService.NormalizeMsisdn(request.PhoneNumber);
+        if (msisdn == null)
+            return BadRequest(new { message = "Please enter a valid mobile money phone number (9-15 digits)." });
+
+        var plan = await _context.MembershipPlans.AsNoTracking().FirstOrDefaultAsync(p => p.PlanId == request.PlanId, cancellationToken);
+        if (plan == null)
+            return NotFound(new { message = "Selected membership plan was not found." });
+
+        var externalId = $"GYM-{member.MemberId}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+        var result = await _momoService.RequestAndAutoVerifyAsync(plan.Price, msisdn, plan.Name, externalId, cancellationToken);
+
+        var payment = new Payment
+        {
+            MemberId = member.MemberId,
+            PlanId = plan.PlanId,
+            Amount = plan.Price,
+            Method = "Mobile Money",
+            Status = result.Status,
+            TransactionRef = result.ReferenceId,
+            PaidAt = DateTime.UtcNow
+        };
+
+        _context.Payments.Add(payment);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        if (result.Status == "Failed")
+        {
+            return BadRequest(new
+            {
+                status = result.Status,
+                referenceId = result.ReferenceId,
+                message = result.Message
+            });
+        }
+
+        return Ok(new
+        {
+            status = result.Status,
+            referenceId = result.ReferenceId,
+            paymentId = payment.PaymentId,
+            message = result.Message
         });
     }
 }

@@ -8,6 +8,23 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Load local .env secrets if present (never overrides host environment variables like Render)
+var envPath = Path.Combine(builder.Environment.ContentRootPath, ".env");
+if (File.Exists(envPath))
+{
+    foreach (var rawLine in File.ReadAllLines(envPath))
+    {
+        var line = rawLine.Trim();
+        if (string.IsNullOrEmpty(line) || line.StartsWith('#')) continue;
+        var idx = line.IndexOf('=');
+        if (idx <= 0) continue;
+        var key = line[..idx].Trim();
+        var val = line[(idx + 1)..].Trim().Trim('"', '\'');
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+            Environment.SetEnvironmentVariable(key, val);
+    }
+}
+
 // ── Database provider selection ──────────────────────────────────────────────
 // Priority: DATABASE_URL env var (Render PostgreSQL) → appsettings connection string
 var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
@@ -106,6 +123,7 @@ builder.Services.AddResponseCompression(options =>
 });
 builder.Services.AddResponseCaching();
 builder.Services.AddDataProtection();
+builder.Services.AddHttpClient();
 
 // ── Application Business Services ────────────────────────────────────────────
 builder.Services.AddScoped<BmiService>();
@@ -114,6 +132,7 @@ builder.Services.AddScoped<IRecommendationService, RecommendationService>();
 builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddScoped<WorkoutService>();
 builder.Services.AddScoped<ITrainerAssignmentService, TrainerAssignmentService>();
+builder.Services.AddScoped<MomoPaymentService>();
 
 var app = builder.Build();
 

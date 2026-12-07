@@ -151,6 +151,10 @@ public partial class ApplicationDbContext : DbContext
 
             entity.Property(e => e.Amount).HasColumnType("decimal(10, 2)");
             entity.Property(e => e.Method).HasMaxLength(30);
+            entity.Property(e => e.Status)
+                .HasMaxLength(20)
+                .HasDefaultValue("Completed");
+            entity.Property(e => e.TransactionRef).HasMaxLength(100);
             entity.Property(e => e.PaidAt)
                 .HasDefaultValueSql(nowSql);
             if (!isPostgres)

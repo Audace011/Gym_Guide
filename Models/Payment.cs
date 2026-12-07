@@ -17,6 +17,10 @@ public partial class Payment
 
     public DateTime PaidAt { get; set; }
 
+    public string Status { get; set; } = "Completed";
+
+    public string? TransactionRef { get; set; }
+
     public virtual Member Member { get; set; } = null!;
 
     public virtual MembershipPlan Plan { get; set; } = null!;

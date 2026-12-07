@@ -34,7 +34,11 @@ public class AdminApiController : ControllerBase
         var totalMembers = await _context.Members.AsNoTracking().CountAsync();
         var totalTrainers = await _context.Trainers.AsNoTracking().CountAsync();
         var totalCourses = await _context.TrainingCourses.AsNoTracking().CountAsync();
-        var totalRevenue = (await _context.Payments.AsNoTracking().Select(p => p.Amount).ToListAsync()).Sum();
+        var totalRevenue = (await _context.Payments
+            .AsNoTracking()
+            .Where(p => p.Status == "Completed")
+            .Select(p => p.Amount)
+            .ToListAsync()).Sum();
 
         var trainers = await _context.Trainers
             .AsNoTracking()
@@ -57,6 +61,7 @@ public class AdminApiController : ControllerBase
             .AsNoTracking()
             .Include(p => p.Member).ThenInclude(m => m.User)
             .Include(p => p.Plan)
+            .Where(p => p.Status == "Completed")
             .OrderByDescending(p => p.PaidAt)
             .Take(5)
             .Select(p => new
@@ -66,6 +71,7 @@ public class AdminApiController : ControllerBase
                 planName = p.Plan.Name,
                 p.Amount,
                 p.Method,
+                p.Status,
                 p.PaidAt
             })
             .ToListAsync();
@@ -411,6 +417,8 @@ public class AdminApiController : ControllerBase
                 planName = p.Plan.Name,
                 p.Amount,
                 p.Method,
+                p.Status,
+                p.TransactionRef,
                 p.PaidAt
             })
             .ToListAsync();
@@ -441,6 +449,7 @@ public class AdminApiController : ControllerBase
             PlanId = input.PlanId,
             Amount = input.Amount,
             Method = input.Method,
+            Status = "Completed",
             PaidAt = DateTime.UtcNow
         };
         _context.Payments.Add(payment);
@@ -466,7 +475,7 @@ public class AdminApiController : ControllerBase
                 email = m.User.Email,
                 m.Goal,
                 activeCourse = m.MemberCourses.Where(mc => mc.Status == "Active").Select(mc => mc.Course.Name).FirstOrDefault() ?? "None",
-                totalPaid = m.Payments.Sum(p => p.Amount)
+                totalPaid = m.Payments.Where(p => p.Status == "Completed").Sum(p => p.Amount)
             })
             .ToListAsync();
 
@@ -491,8 +500,8 @@ public class AdminApiController : ControllerBase
         var revenuesByPlan = plans.Select(plan => new
         {
             planName = plan.Name,
-            totalPaymentsCount = plan.Payments.Count,
-            totalAmount = plan.Payments.Sum(p => p.Amount)
+            totalPaymentsCount = plan.Payments.Count(p => p.Status == "Completed"),
+            totalAmount = plan.Payments.Where(p => p.Status == "Completed").Sum(p => p.Amount)
         }).ToList();
 
         return Ok(new
