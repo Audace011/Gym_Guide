@@ -1,0 +1,97 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "GymGuide Web API",
+    "version": "1.0.0",
+    "description": "RESTful ASP.NET Core Web API for GymGuide Fitness & Coaching Platform (Role-based Auth, TOTP MFA, BMI & Course Recommendations, MTN MoMo Payments)."
+  },
+  "servers": [
+    { "url": "https://gym-guide-50uy.onrender.com", "description": "Production (Render)" },
+    { "url": "https://localhost:7204", "description": "Local Development" }
+  ],
+  "paths": {
+    "/api/public/health": {
+      "get": {
+        "summary": "Health check",
+        "responses": { "200": { "description": "Service status and UTC timestamp" } }
+      }
+    },
+    "/api/public/overview": {
+      "get": {
+        "summary": "Public landing overview (stats, plans, courses with exercises)",
+        "responses": { "200": { "description": "Cached public overview payload" } }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "summary": "Sign in (triggers TOTP Authenticator MFA for Admin/Trainer)",
+        "responses": {
+          "200": { "description": "Authenticated profile or MFA challenge" },
+          "401": { "description": "Invalid credentials" },
+          "429": { "description": "Rate limit exceeded" }
+        }
+      }
+    },
+    "/api/auth/verify-mfa": {
+      "post": {
+        "summary": "Verify 6-digit TOTP Authenticator code (enrolls on first use)",
+        "responses": {
+          "200": { "description": "Authenticated user profile" },
+          "401": { "description": "Invalid or expired code" }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "summary": "Register a new Member account with BMI & course assignment",
+        "responses": {
+          "200": { "description": "Registered and signed in" },
+          "400": { "description": "Validation error (e.g., invalid date of birth)" }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "summary": "Get current authenticated user and encrypted activity cookie state",
+        "responses": { "200": { "description": "Session state" } }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "summary": "Sign out and clear authentication cookie",
+        "responses": { "200": { "description": "Signed out" } }
+      }
+    },
+    "/api/member/my-course": {
+      "get": { "summary": "Get active member course and weekly schedule (Member role)", "responses": { "200": { "description": "Course schedule" }, "401": { "description": "Unauthorized" } } }
+    },
+    "/api/member/complete-session": {
+      "post": { "summary": "Mark today's workout session completed (Member role)", "responses": { "200": { "description": "Session logged" } } }
+    },
+    "/api/member/weight-tracker": {
+      "get": { "summary": "Get weight logs and BMI history (Member role)", "responses": { "200": { "description": "Weight history" } } },
+      "post": { "summary": "Log new weight and recalculate BMI (Member role)", "responses": { "200": { "description": "Updated BMI" } } }
+    },
+    "/api/member/request-trainer": {
+      "post": { "summary": "1-click request & auto-assign personal trainer (Member role)", "responses": { "200": { "description": "Assignment result" } } }
+    },
+    "/api/member/payments": {
+      "get": { "summary": "Get plans and member payment history (Member role)", "responses": { "200": { "description": "Plans and payments" } } }
+    },
+    "/api/member/pay-momo": {
+      "post": { "summary": "Initiate & auto-verify MTN MoMo payment (Member role)", "responses": { "200": { "description": "Payment confirmed or pending" }, "400": { "description": "Validation or payment failure" } } }
+    },
+    "/api/trainer/dashboard": {
+      "get": { "summary": "Get assigned members for trainer (Trainer/Admin role)", "responses": { "200": { "description": "Assigned members list" } } }
+    },
+    "/api/trainer/adjust-course": {
+      "post": { "summary": "Replace member active course (Trainer/Admin role)", "responses": { "200": { "description": "Course adjusted" } } }
+    },
+    "/api/admin/dashboard": {
+      "get": { "summary": "Get operational stats, pending requests, recent payments (Admin role)", "responses": { "200": { "description": "Admin dashboard" } } }
+    },
+    "/api/admin/reports": {
+      "get": { "summary": "Get revenue by plan and trainer workload report (Admin role)", "responses": { "200": { "description": "Reports payload" } } }
+    }
+  }
+}

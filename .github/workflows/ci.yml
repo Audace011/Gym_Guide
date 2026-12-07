@@ -1,0 +1,49 @@
+name: GymGuide CI/CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore GymGuide.csproj
+
+      - name: Build project
+        run: dotnet build GymGuide.csproj --no-restore --configuration Release
+
+      - name: Run automated tests
+        run: dotnet run --project GymGuide.csproj --no-build --configuration Release -- --test
+
+  deploy-and-verify:
+    needs: build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Render Deploy Hook (if configured)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -n "$RENDER_DEPLOY_HOOK_URL" ]; then
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+          else
+            echo "Render auto-deploys from main; RENDER_DEPLOY_HOOK_URL secret not set."
+          fi
+
+      - name: Verify live API health endpoint
+        run: |
+          curl -fsS https://gym-guide-50uy.onrender.com/api/public/health

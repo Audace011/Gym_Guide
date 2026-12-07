@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -59,6 +60,7 @@ public class AuthController : ControllerBase
         public bool RememberMe { get; set; }
     }
 
+    [EnableRateLimiting("auth")]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginViewModel input)
     {
@@ -78,25 +80,45 @@ public class AuthController : ControllerBase
 
         if (isPrivileged)
         {
-            // MFA required for privileged users
-            string code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
             string challengeToken = Guid.NewGuid().ToString("N");
-
             _cache.Set($"mfa:{challengeToken}", new MfaChallengeState
             {
                 UserId = user.Id,
-                Code = code,
                 RememberMe = input.RememberMe
             }, TimeSpan.FromMinutes(5));
 
-            _logger.LogInformation("[MFA] Verification code for {Email}: {Code} (valid for 5 minutes)", user.Email, code);
+            if (!user.TwoFactorEnabled)
+            {
+                var key = await _userManager.GetAuthenticatorKeyAsync(user);
+                if (string.IsNullOrEmpty(key))
+                {
+                    await _userManager.ResetAuthenticatorKeyAsync(user);
+                    key = await _userManager.GetAuthenticatorKeyAsync(user);
+                }
+
+                var issuer = Uri.EscapeDataString("GymGuide");
+                var account = Uri.EscapeDataString(user.Email ?? user.UserName ?? "user");
+                var otpauthUri = $"otpauth://totp/{issuer}:{account}?secret={key}&issuer={issuer}&digits=6";
+
+                return Ok(new
+                {
+                    requiresMfa = true,
+                    requiresEnrollment = true,
+                    challengeToken,
+                    manualKey = key,
+                    otpauthUri,
+                    expiresInSeconds = 300,
+                    message = "Scan the QR code in Google/Microsoft Authenticator, then enter the 6-digit code to finish setup."
+                });
+            }
 
             return Ok(new
             {
                 requiresMfa = true,
+                requiresEnrollment = false,
                 challengeToken,
                 expiresInSeconds = 300,
-                message = "Multi-factor verification is required. Enter the 6-digit verification code from the server logs."
+                message = "Enter the 6-digit code from your Authenticator app."
             });
         }
 
@@ -105,6 +127,7 @@ public class AuthController : ControllerBase
         return Ok(profile);
     }
 
+    [EnableRateLimiting("auth")]
     [HttpPost("verify-mfa")]
     public async Task<IActionResult> VerifyMfa([FromBody] MfaVerifyRequest request)
     {
@@ -115,14 +138,25 @@ public class AuthController : ControllerBase
         if (!_cache.TryGetValue(cacheKey, out MfaChallengeState? state) || state == null)
             return Unauthorized(new { message = "Verification session expired. Please sign in again." });
 
-        if (!string.Equals(state.Code, request.Code.Trim(), StringComparison.Ordinal))
-            return Unauthorized(new { message = "Invalid verification code." });
-
-        _cache.Remove(cacheKey);
-
         var user = await _userManager.FindByIdAsync(state.UserId);
         if (user == null)
             return Unauthorized(new { message = "Account not found." });
+
+        var cleanCode = request.Code.Replace(" ", "").Replace("-", "").Trim();
+        bool validTotp = await _userManager.VerifyTwoFactorTokenAsync(
+            user,
+            _userManager.Options.Tokens.AuthenticatorTokenProvider,
+            cleanCode);
+
+        if (!validTotp)
+            return Unauthorized(new { message = "Invalid authenticator code." });
+
+        if (!user.TwoFactorEnabled)
+        {
+            await _userManager.SetTwoFactorEnabledAsync(user, true);
+        }
+
+        _cache.Remove(cacheKey);
 
         await _signInManager.SignInAsync(user, state.RememberMe);
         var roles = await _userManager.GetRolesAsync(user);

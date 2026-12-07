@@ -227,6 +227,30 @@ namespace GymGuide.Tests
                 Assert(GymGuide.Services.MomoPaymentService.NormalizeMsisdn("12345") == null, "Too short phone number should return null.");
             }));
 
+            // ==========================================
+            // 8. Authorization & Ownership Policies
+            // ==========================================
+            results.Add(RunTest("Authorization: Role attributes enforced on protected API controllers", "Security", () =>
+            {
+                var adminAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute?)Attribute.GetCustomAttribute(
+                    typeof(GymGuide.Controllers.AdminApiController), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute));
+                var trainerAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute?)Attribute.GetCustomAttribute(
+                    typeof(GymGuide.Controllers.TrainerApiController), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute));
+                var memberAttr = (Microsoft.AspNetCore.Authorization.AuthorizeAttribute?)Attribute.GetCustomAttribute(
+                    typeof(GymGuide.Controllers.MemberApiController), typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute));
+
+                Assert(adminAttr?.Roles == "Admin", "AdminApiController must require Admin role.");
+                Assert(trainerAttr?.Roles == "Trainer,Admin", "TrainerApiController must require Trainer or Admin role.");
+                Assert(memberAttr?.Roles == "Member", "MemberApiController must require Member role.");
+            }));
+
+            results.Add(await RunTestAsync("Authorization: Unassigned trainer denied course adjustment", "Security", async () =>
+            {
+                var service = new TrainerAssignmentService(context);
+                bool denied = await service.AdjustWorkoutPlanAsync(trainerId: 999999, memberId: 1, newCourseId: 1);
+                Assert(!denied, "Unassigned/non-existent trainer must be denied workout adjustment.");
+            }));
+
             return results;
         }
 

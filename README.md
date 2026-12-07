@@ -114,7 +114,25 @@ flowchart LR
 
 ---
 
-## 6. Web API Endpoints Overview
+## 6. Web API Endpoints & OpenAPI Reference
+
+- **OpenAPI 3.0.3 Specification:** [`wwwroot/openapi.json`](wwwroot/openapi.json) (available live at `/openapi.json`)
+- **Technical Report:** [`REPORT.md`](REPORT.md)
+- **Load-Test Script & Results:** [`scripts/load_test.ps1`](scripts/load_test.ps1) & [`scripts/load_test_results.txt`](scripts/load_test_results.txt)
+
+### Example Requests (Main Workflow)
+```bash
+# 1. Public overview
+curl -s https://gym-guide-50uy.onrender.com/api/public/overview
+
+# 2. Sign in (cookie stored in cookies.txt)
+curl -i -c cookies.txt -X POST https://gym-guide-50uy.onrender.com/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"member@example.com","password":"YourPassword123","rememberMe":false}'
+
+# 3. Get active workout course
+curl -s -b cookies.txt https://gym-guide-50uy.onrender.com/api/member/my-course
+```
 
 | Area | Endpoint | Method | Auth | Purpose |
 | :--- | :--- | :--- | :--- | :--- |

@@ -46,7 +46,7 @@ namespace GymGuide.Data
             }
 
             // 2. Admin User
-            const string adminEmail = "admin@gymguide.test";
+            const string adminEmail = "karenaudace@gmail.com";
             var adminUser = await userManager.FindByEmailAsync(adminEmail);
             if (adminUser == null)
             {
@@ -81,7 +81,8 @@ namespace GymGuide.Data
             {
                 new { Email = "john.trainer@gymguide.test", Name = "John Smith", Specialization = "Build muscle", MaxClients = 5 },
                 new { Email = "sarah.trainer@gymguide.test", Name = "Sarah Johnson", Specialization = "Lose weight", MaxClients = 5 },
-                new { Email = "mike.trainer@gymguide.test", Name = "Mike Wilson", Specialization = "Stay fit", MaxClients = 5 }
+                new { Email = "mike.trainer@gymguide.test", Name = "Mike Wilson", Specialization = "Stay fit", MaxClients = 5 },
+                new { Email = "regineigihozo98@gmail.com", Name = "Regine Igihozo", Specialization = "Stay fit", MaxClients = 5 }
             };
 
             foreach (var t in seedTrainers)
