@@ -127,7 +127,8 @@ public class MomoPaymentService
             req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
             using var resp = await client.SendAsync(req, cancellationToken);
 
-            if (!resp.IsSuccessStatusCode)
+            if (resp.StatusCode != System.Net.HttpStatusCode.Accepted &&
+                resp.StatusCode != System.Net.HttpStatusCode.Created)
             {
                 var errBody = await resp.Content.ReadAsStringAsync(cancellationToken);
                 _logger.LogWarning("MTN MoMo requesttopay returned {StatusCode}: {Body}", (int)resp.StatusCode, errBody);
@@ -139,8 +140,8 @@ public class MomoPaymentService
                 };
             }
 
-            // Automatic verification within the same request (no manual Verify button or client polling needed)
-            int[] delaysMs = { 1200, 1500, 1500 };
+            // Automatic verification within the same request (exits immediately once MTN finalizes)
+            int[] delaysMs = { 1500, 2000, 2500, 3000, 3000 };
             MomoPaymentResult latest = new() { Status = "Pending", ReferenceId = referenceId };
 
             foreach (var delay in delaysMs)

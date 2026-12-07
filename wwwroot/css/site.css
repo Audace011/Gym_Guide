@@ -75,6 +75,12 @@ h1, h2, h3, h4, h5, h6 {
     border-color: #334155;
 }
 
+[data-theme="dark"] .alert-light {
+    background-color: #1e293b;
+    color: #f1f5f9;
+    border-color: #334155 !important;
+}
+
 [data-theme="dark"] .text-muted {
     color: var(--gym-text-muted) !important;
 }

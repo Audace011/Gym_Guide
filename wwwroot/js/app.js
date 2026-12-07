@@ -1085,6 +1085,9 @@ const App = (() => {
     }
 
     async function renderMemberPayments(container) {
+        if (state.cache['member-payments']?.payments?.some(p => p.status === 'Pending')) {
+            invalidateCache('member-payments');
+        }
         const data = await getCached('member-payments', '/api/member/payments');
         window._memberPlans = data.plans || [];
         window._memberCurrency = data.currency || 'EUR';
