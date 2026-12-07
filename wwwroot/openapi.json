@@ -24,7 +24,23 @@
     },
     "/api/auth/login": {
       "post": {
-        "summary": "Sign in (triggers TOTP Authenticator MFA for Admin/Trainer)",
+        "summary": "Sign in (triggers MFA for Admin/Trainer)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "password"],
+                "properties": {
+                  "email": { "type": "string", "example": "karenaudace@gmail.com" },
+                  "password": { "type": "string", "example": "Admin@12345" },
+                  "rememberMe": { "type": "boolean", "example": false }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": { "description": "Authenticated profile or MFA challenge" },
           "401": { "description": "Invalid credentials" },
@@ -34,7 +50,22 @@
     },
     "/api/auth/verify-mfa": {
       "post": {
-        "summary": "Verify 6-digit TOTP Authenticator code (enrolls on first use)",
+        "summary": "Verify 6-digit MFA code",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["challengeToken", "code"],
+                "properties": {
+                  "challengeToken": { "type": "string", "example": "paste-token-from-login" },
+                  "code": { "type": "string", "example": "123456" }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": { "description": "Authenticated user profile" },
           "401": { "description": "Invalid or expired code" }
@@ -44,6 +75,29 @@
     "/api/auth/register": {
       "post": {
         "summary": "Register a new Member account with BMI & course assignment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["fullName", "email", "password", "confirmPassword", "heightCm", "initialWeightKg", "goal"],
+                "properties": {
+                  "fullName": { "type": "string", "example": "Jane Doe" },
+                  "email": { "type": "string", "example": "jane@example.com" },
+                  "phoneNumber": { "type": "string", "example": "0788123456" },
+                  "dateOfBirth": { "type": "string", "format": "date", "example": "1998-05-10" },
+                  "gender": { "type": "string", "example": "Female" },
+                  "heightCm": { "type": "number", "example": 168 },
+                  "initialWeightKg": { "type": "number", "example": 62 },
+                  "goal": { "type": "string", "example": "Stay fit" },
+                  "password": { "type": "string", "example": "Member@123" },
+                  "confirmPassword": { "type": "string", "example": "Member@123" }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": { "description": "Registered and signed in" },
           "400": { "description": "Validation error (e.g., invalid date of birth)" }
@@ -70,7 +124,22 @@
     },
     "/api/member/weight-tracker": {
       "get": { "summary": "Get weight logs and BMI history (Member role)", "responses": { "200": { "description": "Weight history" } } },
-      "post": { "summary": "Log new weight and recalculate BMI (Member role)", "responses": { "200": { "description": "Updated BMI" } } }
+      "post": {
+        "summary": "Log new weight and recalculate BMI (Member role)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["weightKg"],
+                "properties": { "weightKg": { "type": "number", "example": 70.5 } }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Updated BMI" } }
+      }
     },
     "/api/member/request-trainer": {
       "post": { "summary": "1-click request & auto-assign personal trainer (Member role)", "responses": { "200": { "description": "Assignment result" } } }
@@ -79,7 +148,25 @@
       "get": { "summary": "Get plans and member payment history (Member role)", "responses": { "200": { "description": "Plans and payments" } } }
     },
     "/api/member/pay-momo": {
-      "post": { "summary": "Initiate & auto-verify MTN MoMo payment (Member role)", "responses": { "200": { "description": "Payment confirmed or pending" }, "400": { "description": "Validation or payment failure" } } }
+      "post": {
+        "summary": "Initiate & auto-verify MTN MoMo payment (Member role)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["planId", "phoneNumber"],
+                "properties": {
+                  "planId": { "type": "integer", "example": 1 },
+                  "phoneNumber": { "type": "string", "example": "0788123456" }
+                }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "Payment confirmed or pending" }, "400": { "description": "Validation or payment failure" } }
+      }
     },
     "/api/trainer/dashboard": {
       "get": { "summary": "Get assigned members for trainer (Trainer/Admin role)", "responses": { "200": { "description": "Assigned members list" } } }
