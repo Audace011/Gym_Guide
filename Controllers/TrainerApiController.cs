@@ -33,17 +33,16 @@ public class TrainerApiController : ControllerBase
     }
 
     private async Task<Models.Trainer?> GetCurrentTrainerAsync()
-    {
-        var identityUser = await _userManager.GetUserAsync(User);
-        if (identityUser == null) return null;
+{
+    var identityUser = await _userManager.GetUserAsync(User);
+    if (identityUser == null) return null;
 
-        var userEntity = await _context.Users
-            .Include(u => u.Trainer)
-                .ThenInclude(t => t!.User)
-            .FirstOrDefaultAsync(u => u.IdentityUserId == identityUser.Id || u.Email == identityUser.Email);
-
-        return userEntity?.Trainer;
-    }
+    return await _context.Trainers
+        .Include(t => t.User)
+        .FirstOrDefaultAsync(t =>
+            t.User.IdentityUserId == identityUser.Id ||
+            t.User.Email == identityUser.Email);
+}
 
     [HttpGet("dashboard")]
     public async Task<IActionResult> GetDashboard()
