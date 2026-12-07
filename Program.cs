@@ -160,7 +160,6 @@ builder.Services.AddScoped<RecommendationService>();
 builder.Services.AddScoped<WorkoutService>();
 builder.Services.AddScoped<ITrainerAssignmentService, TrainerAssignmentService>();
 builder.Services.AddScoped<MomoPaymentService>();
-builder.Services.AddScoped<EmailOtpService>();
 
 var app = builder.Build();
 

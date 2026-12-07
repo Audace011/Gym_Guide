@@ -612,7 +612,7 @@ const App = (() => {
                         <form id="mfaForm" class="d-none" onsubmit="App.submitMfa(event)">
                             <div class="alert alert-info small" id="mfaInfo"></div>
                             <div class="mb-3">
-                                <label class="form-label fw-semibold" for="mfaCode">6-Digit Email Verification Code</label>
+                                <label class="form-label fw-semibold" for="mfaCode">6-Digit Verification Code</label>
                                 <input type="text" id="mfaCode" class="form-control text-center fs-5 fw-bold" maxlength="6" required autocomplete="one-time-code" />
                             </div>
                             <button type="submit" class="btn btn-gym w-100 py-2">Verify &amp; Continue</button>
@@ -646,7 +646,7 @@ const App = (() => {
                 state.mfaChallengeToken = res.challengeToken;
                 document.getElementById('loginForm').classList.add('d-none');
                 document.getElementById('mfaForm').classList.remove('d-none');
-                document.getElementById('mfaInfo').textContent = res.message || 'A 6-digit verification code has been sent to your email.';
+                document.getElementById('mfaInfo').textContent = res.message || 'Multi-factor verification is required. Enter your 6-digit verification code.';
                 return;
             }
 

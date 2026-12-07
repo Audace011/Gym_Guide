@@ -26,7 +26,6 @@ public class AuthController : ControllerBase
     private readonly IMemoryCache _cache;
     private readonly IDataProtector _protector;
     private readonly ILogger<AuthController> _logger;
-    private readonly EmailOtpService _emailOtpService;
 
     public AuthController(
         UserManager<IdentityUser> userManager,
@@ -36,8 +35,7 @@ public class AuthController : ControllerBase
         IRecommendationService recommendationService,
         IMemoryCache cache,
         IDataProtectionProvider dataProtectionProvider,
-        ILogger<AuthController> logger,
-        EmailOtpService emailOtpService)
+        ILogger<AuthController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -47,7 +45,6 @@ public class AuthController : ControllerBase
         _cache = cache;
         _protector = dataProtectionProvider.CreateProtector("GymGuide.ActivityCookie.v1");
         _logger = logger;
-        _emailOtpService = emailOtpService;
     }
 
     public class MfaVerifyRequest
@@ -86,11 +83,6 @@ public class AuthController : ControllerBase
             string code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
             string challengeToken = Guid.NewGuid().ToString("N");
 
-            var toEmail = user.Email ?? input.Email;
-            var (sent, error) = await _emailOtpService.SendOtpAsync(toEmail, code);
-            if (!sent)
-                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = error ?? "Unable to send verification email." });
-
             _cache.Set($"mfa:{challengeToken}", new MfaChallengeState
             {
                 UserId = user.Id,
@@ -98,12 +90,14 @@ public class AuthController : ControllerBase
                 RememberMe = input.RememberMe
             }, TimeSpan.FromMinutes(5));
 
+            _logger.LogInformation("[MFA] Verification code for {Email}: {Code} (valid for 5 minutes)", user.Email, code);
+
             return Ok(new
             {
                 requiresMfa = true,
                 challengeToken,
                 expiresInSeconds = 300,
-                message = "A 6-digit verification code has been sent to your email address."
+                message = "Multi-factor verification is required. Enter the 6-digit verification code from the server logs."
             });
         }
 
