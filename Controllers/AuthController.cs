@@ -26,6 +26,7 @@ public class AuthController : ControllerBase
     private readonly IMemoryCache _cache;
     private readonly IDataProtector _protector;
     private readonly ILogger<AuthController> _logger;
+    private readonly EmailOtpService _emailOtpService;
 
     public AuthController(
         UserManager<IdentityUser> userManager,
@@ -35,7 +36,8 @@ public class AuthController : ControllerBase
         IRecommendationService recommendationService,
         IMemoryCache cache,
         IDataProtectionProvider dataProtectionProvider,
-        ILogger<AuthController> logger)
+        ILogger<AuthController> logger,
+        EmailOtpService emailOtpService)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -45,6 +47,7 @@ public class AuthController : ControllerBase
         _cache = cache;
         _protector = dataProtectionProvider.CreateProtector("GymGuide.ActivityCookie.v1");
         _logger = logger;
+        _emailOtpService = emailOtpService;
     }
 
     public class MfaVerifyRequest
@@ -80,45 +83,27 @@ public class AuthController : ControllerBase
 
         if (isPrivileged)
         {
+            string code = RandomNumberGenerator.GetInt32(100000, 999999).ToString();
             string challengeToken = Guid.NewGuid().ToString("N");
+
+            var toEmail = user.Email ?? input.Email;
+            var (sent, error) = await _emailOtpService.SendOtpAsync(toEmail, code);
+            if (!sent)
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = error ?? "Unable to send verification email." });
+
             _cache.Set($"mfa:{challengeToken}", new MfaChallengeState
             {
                 UserId = user.Id,
+                Code = code,
                 RememberMe = input.RememberMe
             }, TimeSpan.FromMinutes(5));
-
-            if (!user.TwoFactorEnabled)
-            {
-                var key = await _userManager.GetAuthenticatorKeyAsync(user);
-                if (string.IsNullOrEmpty(key))
-                {
-                    await _userManager.ResetAuthenticatorKeyAsync(user);
-                    key = await _userManager.GetAuthenticatorKeyAsync(user);
-                }
-
-                var issuer = Uri.EscapeDataString("GymGuide");
-                var account = Uri.EscapeDataString(user.Email ?? user.UserName ?? "user");
-                var otpauthUri = $"otpauth://totp/{issuer}:{account}?secret={key}&issuer={issuer}&digits=6";
-
-                return Ok(new
-                {
-                    requiresMfa = true,
-                    requiresEnrollment = true,
-                    challengeToken,
-                    manualKey = key,
-                    otpauthUri,
-                    expiresInSeconds = 300,
-                    message = "Scan the QR code in Google/Microsoft Authenticator, then enter the 6-digit code to finish setup."
-                });
-            }
 
             return Ok(new
             {
                 requiresMfa = true,
-                requiresEnrollment = false,
                 challengeToken,
                 expiresInSeconds = 300,
-                message = "Enter the 6-digit code from your Authenticator app."
+                message = "A 6-digit verification code has been sent to your email address."
             });
         }
 
@@ -138,25 +123,15 @@ public class AuthController : ControllerBase
         if (!_cache.TryGetValue(cacheKey, out MfaChallengeState? state) || state == null)
             return Unauthorized(new { message = "Verification session expired. Please sign in again." });
 
+        var cleanCode = request.Code.Replace(" ", "").Replace("-", "").Trim();
+        if (!string.Equals(state.Code, cleanCode, StringComparison.Ordinal))
+            return Unauthorized(new { message = "Invalid verification code." });
+
+        _cache.Remove(cacheKey);
+
         var user = await _userManager.FindByIdAsync(state.UserId);
         if (user == null)
             return Unauthorized(new { message = "Account not found." });
-
-        var cleanCode = request.Code.Replace(" ", "").Replace("-", "").Trim();
-        bool validTotp = await _userManager.VerifyTwoFactorTokenAsync(
-            user,
-            _userManager.Options.Tokens.AuthenticatorTokenProvider,
-            cleanCode);
-
-        if (!validTotp)
-            return Unauthorized(new { message = "Invalid authenticator code." });
-
-        if (!user.TwoFactorEnabled)
-        {
-            await _userManager.SetTwoFactorEnabledAsync(user, true);
-        }
-
-        _cache.Remove(cacheKey);
 
         await _signInManager.SignInAsync(user, state.RememberMe);
         var roles = await _userManager.GetRolesAsync(user);

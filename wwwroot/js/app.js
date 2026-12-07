@@ -611,12 +611,8 @@ const App = (() => {
 
                         <form id="mfaForm" class="d-none" onsubmit="App.submitMfa(event)">
                             <div class="alert alert-info small" id="mfaInfo"></div>
-                            <div id="mfaEnrollBox" class="d-none text-center mb-3">
-                                <img id="mfaQrImg" alt="Authenticator QR Code" class="border rounded p-2 bg-white mb-2" width="180" height="180" />
-                                <div class="small text-muted">Manual key: <code id="mfaManualKey"></code></div>
-                            </div>
                             <div class="mb-3">
-                                <label class="form-label fw-semibold" for="mfaCode">6-Digit Authenticator Code</label>
+                                <label class="form-label fw-semibold" for="mfaCode">6-Digit Email Verification Code</label>
                                 <input type="text" id="mfaCode" class="form-control text-center fs-5 fw-bold" maxlength="6" required autocomplete="one-time-code" />
                             </div>
                             <button type="submit" class="btn btn-gym w-100 py-2">Verify &amp; Continue</button>
@@ -650,15 +646,7 @@ const App = (() => {
                 state.mfaChallengeToken = res.challengeToken;
                 document.getElementById('loginForm').classList.add('d-none');
                 document.getElementById('mfaForm').classList.remove('d-none');
-                document.getElementById('mfaInfo').textContent = res.message || 'Enter the 6-digit code from your Authenticator app.';
-                const enrollBox = document.getElementById('mfaEnrollBox');
-                if (res.requiresEnrollment && res.otpauthUri) {
-                    enrollBox.classList.remove('d-none');
-                    document.getElementById('mfaQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(res.otpauthUri)}`;
-                    document.getElementById('mfaManualKey').textContent = res.manualKey || '';
-                } else {
-                    enrollBox.classList.add('d-none');
-                }
+                document.getElementById('mfaInfo').textContent = res.message || 'A 6-digit verification code has been sent to your email.';
                 return;
             }
 
